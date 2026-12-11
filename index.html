@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot cell simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ef,#121416);--pan:light-dark(#ffffff,#1a1d21);--ink:light-dark(#16191c,#eceef0);--mut:light-dark(#596068,#9ca5ad);--line:light-dark(#dedbd5,#2d3338);--soft:light-dark(#f1efea,#22262b);--acc:#e8501c;--accInk:light-dark(#c23f0f,#ff8a5c);--j:light-dark(#2a74a6,#6db4e0);--ok:light-dark(#1f8a4c,#48c47c);--bad:light-dark(#c62f37,#ff6b72)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px max(16px,2vw);background:var(--pan);border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(26px,3vw,34px);font-weight:700}
+header p{margin:0;color:var(--mut);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.chip{display:flex;gap:6px;align-items:baseline;background:var(--soft);border-radius:6px;padding:4px 10px;font-size:14px;color:var(--mut)}
+.chip b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.chip.run b{color:var(--ok)}.chip.wait b{color:var(--accInk)}.chip.err b{color:var(--bad)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 410px;min-height:0}
+#view{position:relative;min-height:0;overflow:hidden;background:light-dark(#e8e6e1,#1b1e22)}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+.lbl{position:absolute;left:0;top:0;pointer-events:none;font-size:13px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--pan) 82%,transparent);padding:1px 7px;border-radius:4px;white-space:nowrap;transform:translate(-50%,-50%)}
+.lbl.t{color:var(--accInk)}
+#err{position:absolute;left:12px;right:12px;top:12px;background:var(--bad);color:#fff;border-radius:8px;padding:10px 14px;display:none;gap:12px;align-items:center;font-weight:500}
+#err button{margin-left:auto;background:#fff;color:#000;border:0}
+#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+#hint{position:absolute;left:12px;bottom:12px;font-size:13px;color:var(--mut)}
+#key{position:absolute;right:12px;bottom:12px;display:flex;gap:12px;font-size:13px;color:var(--mut);background:color-mix(in srgb,var(--pan) 80%,transparent);padding:4px 10px;border-radius:6px}
+#key i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+aside{background:var(--pan);border-left:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--pan);z-index:2}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--pan);cursor:pointer;font-weight:500}
+button:hover{background:var(--soft)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--j);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;min-width:92px}
+button.pri:hover{filter:brightness(1.08)}
+button:disabled{opacity:.45;cursor:default}
+select,input[type=number],input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--pan)}
+.ov{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px;color:var(--mut)}
+.ov input{width:90px;accent-color:var(--acc)}
+.ov b{color:var(--ink);font-variant-numeric:tabular-nums;width:38px}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 8px}
+.tabs button{border:0;border-radius:0;background:none;border-bottom:3px solid transparent;color:var(--mut);flex:1 1 auto;padding:0 8px;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.pane{padding:14px 16px 28px;display:none}
+.pane.on{display:block}
+.pane h3{font-size:19px;margin:18px 0 8px}
+.pane h3:first-child{margin-top:0}
+.muted{color:var(--mut);font-size:14px;margin:4px 0 0}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.read div{background:var(--soft);border-radius:6px;padding:4px 8px}
+.read span{display:block;font-size:13px;color:var(--mut)}
+.read b{font-variant-numeric:tabular-nums;font-weight:600}
+.man{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}
+.man .tr{flex:1;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.man .tr i{display:block;height:100%;background:var(--ok);width:50%}
+.man.low .tr i{background:var(--bad)}.man.low{color:var(--bad)}
+.jr{display:grid;grid-template-columns:76px minmax(0,1fr) 62px;align-items:center;gap:8px;min-height:40px}
+.jr label{font-size:14px}.jr label b{display:block;font-size:13px;color:var(--mut);font-weight:400}
+.jr input{width:100%;accent-color:var(--acc)}
+.jr output{text-align:right;font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--pan)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.jog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.jog button{padding:0;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;touch-action:none}
+.io{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px}
+.io span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--line);margin-right:6px}
+.io span.on::before{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+ol.prog{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+ol.prog li{display:grid;grid-template-columns:30px 92px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 10px;border-top:1px solid var(--line);cursor:pointer;font-size:15px}
+ol.prog li:first-child{border-top:0}
+ol.prog li .n{color:var(--mut);font-variant-numeric:tabular-nums;font-size:13px}
+ol.prog li .o{font-weight:600}
+ol.prog li .s{color:var(--mut);font-size:13px}
+ol.prog li.in{padding-left:26px}
+ol.prog li.sel{background:var(--soft)}
+ol.prog li.pc{box-shadow:inset 4px 0 0 var(--acc)}
+ol.prog li.pc .n{color:var(--accInk);font-weight:600}
+ol.prog li.bad{box-shadow:inset 4px 0 0 var(--bad);color:var(--bad)}
+.mj{color:var(--j)}.ml{color:var(--accInk)}
+.ed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;padding:10px;background:var(--soft);border-radius:8px}
+.ed label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:2px}
+.ed label select,.ed label input{color:var(--ink)}
+.pat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pat label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:2px}
+.pat input{width:100%;color:var(--ink)}
+.chk{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+pre{background:var(--soft);border-radius:8px;padding:12px;font:13.5px/1.5 ui-monospace,Consolas,monospace;overflow:auto;max-height:60vh;margin:8px 0 0;white-space:pre}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:500}
+td{font-variant-numeric:tabular-nums}
+.learn p,.learn li{font-size:15.5px}
+.learn ol,.learn ul{padding-left:20px;margin:6px 0}
+.learn b.mj,.learn b.ml{font-weight:600}
+@media (max-width:900px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr)}#view{height:58vh;min-height:320px}aside{border-left:0;border-top:1px solid var(--line);overflow:visible}.bar{position:static}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Robot cell simulator</h1>
+    <p>Six-axis cobot with a vacuum gripper, palletizing boxes from a conveyor</p>
+  </div>
+  <div class="chips" aria-live="polite">
+    <div class="chip" id="cState">State <b>Ready</b></div>
+    <div class="chip">Line <b id="cLine">1</b></div>
+    <div class="chip">Box <b id="cN">–</b></div>
+    <div class="chip">Cycle <b id="cT">0.0 s</b></div>
+    <div class="chip">Last cycle <b id="cLast">–</b></div>
+  </div>
+</header>
+<main>
+  <section id="view" aria-label="3D view of the robot cell">
+    <canvas id="cv"></canvas>
+    <div id="load">Loading the 3D view…</div>
+    <div id="labels"></div>
+    <div id="err" role="alert"><span id="errT"></span><button id="errX" type="button">Clear</button></div>
+    <div id="key"><span><i style="background:var(--j)"></i>MoveJ path</span><span><i style="background:var(--acc)"></i>MoveL path</span></div>
+    <div id="hint">Drag to orbit, scroll or pinch to zoom, right-drag to pan</div>
+    <div id="toast" role="status"></div>
+  </section>
+  <aside aria-label="Teach pendant">
+    <div class="bar">
+      <button class="pri" id="run" type="button">Run</button>
+      <button id="stepB" type="button">Step</button>
+      <button id="rew" type="button" title="Abort the move and go back to line 1">Rewind</button>
+      <button id="resetCell" type="button" title="Empty the pallet and refill the conveyor">Reset cell</button>
+      <label class="ov" for="ovr">Speed <input type="range" id="ovr" min="10" max="100" step="5" value="70"><b id="ovrV">70 %</b></label>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-p="pJog" id="tJog">Jog &amp; teach</button>
+      <button role="tab" aria-selected="false" data-p="pProg" id="tProg">Program</button>
+      <button role="tab" aria-selected="false" data-p="pCode" id="tCode">Code</button>
+      <button role="tab" aria-selected="false" data-p="pLearn" id="tLearn">Learn</button>
+    </div>
+
+    <div class="pane on" id="pJog" role="tabpanel">
+      <h3>Tool centre point (TCP)</h3>
+      <div class="read">
+        <div><span>X mm</span><b id="rX">0</b></div><div><span>Y mm</span><b id="rY">0</b></div><div><span>Z mm</span><b id="rZ">0</b></div>
+        <div><span>Rx rad</span><b id="rRx">0</b></div><div><span>Ry rad</span><b id="rRy">0</b></div><div><span>Rz rad</span><b id="rRz">0</b></div>
+        <div><span>A °</span><b id="rA">0</b></div><div><span>B °</span><b id="rB">0</b></div><div><span>C °</span><b id="rC">0</b></div>
+      </div>
+      <p class="muted">Rx Ry Rz is the rotation vector (Universal Robots style); A B C are the KUKA Z-Y-X angles of the same orientation.</p>
+      <div class="man" id="man"><span>Singularity margin</span><div class="tr"><i id="manI"></i></div><b id="manV">0.00</b></div>
+
+      <h3>Joints</h3>
+      <div id="joints"></div>
+      <p class="muted" id="jogNote">Pause the program to jog.</p>
+
+      <h3>Move the tool</h3>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Jog frame"><button type="button" id="fBase" aria-pressed="true">Base</button><button type="button" id="fTool" aria-pressed="false">Tool</button></div>
+        <select id="stp" aria-label="Jog step"><option value="0">1 mm / 1°</option><option value="1" selected>10 mm / 5°</option><option value="2">50 mm / 15°</option></select>
+      </div>
+      <div class="jog" id="jog"></div>
+      <p class="muted">Hold a button to keep moving. In the tool frame, Z+ points out of the vacuum cup.</p>
+
+      <h3>Gripper and signals</h3>
+      <div class="row"><button type="button" id="vacB">Vacuum on</button></div>
+      <div class="io"><span id="io0">DI 0 part at photo-eye</span><span id="io1">DI 1 vacuum holds part</span><span id="io2">DO 0 vacuum valve</span></div>
+
+      <h3>Teach points</h3>
+      <div class="row">
+        <select id="tsel" aria-label="Point to teach"></select>
+        <button type="button" id="teach">Teach here</button>
+        <button type="button" id="goto">Move to</button>
+      </div>
+      <div class="row">
+        <input type="text" id="tnew" placeholder="New point, e.g. Wait1" maxlength="12" aria-label="New point name">
+        <button type="button" id="tadd">Add point here</button>
+      </div>
+      <p class="muted">Place is slot 1 of the pallet pattern; the program works out the other slots from it.</p>
+    </div>
+
+    <div class="pane" id="pProg" role="tabpanel">
+      <h3>Program</h3>
+      <ol class="prog" id="prog"></ol>
+      <div class="ed" id="ed"></div>
+      <div class="row">
+        <button type="button" id="pAdd">Add line</button>
+        <button type="button" id="pDel">Delete</button>
+        <button type="button" id="pUp" aria-label="Move line up">Up</button>
+        <button type="button" id="pDn" aria-label="Move line down">Down</button>
+        <button type="button" id="pUndo">Undo</button>
+        <button type="button" id="pDemo">Demo program</button>
+      </div>
+      <h3>Pallet pattern</h3>
+      <div class="pat">
+        <label>Boxes in X<input type="number" id="pnx" min="1" max="4" step="1"></label>
+        <label>Boxes in Y<input type="number" id="pny" min="1" max="4" step="1"></label>
+        <label>Layers<input type="number" id="pnz" min="1" max="4" step="1"></label>
+        <label>Pitch X mm<input type="number" id="pdx" min="100" max="400" step="10"></label>
+        <label>Pitch Y mm<input type="number" id="pdy" min="100" max="400" step="10"></label>
+        <label>Layer mm<input type="number" id="pdz" min="100" max="300" step="10"></label>
+      </div>
+      <p class="muted">The loop count follows the pattern. Slots outside the robot's reach show up as an error when the program gets there.</p>
+      <h3>Options</h3>
+      <label class="chk"><input type="checkbox" id="oCont"> Run continuously (swap in an empty pallet when full)</label>
+      <label class="chk"><input type="checkbox" id="oTrail"> Show the tool path</label>
+      <div class="row"><button type="button" id="clrTrail">Clear path</button></div>
+    </div>
+
+    <div class="pane" id="pCode" role="tabpanel">
+      <div class="row">
+        <div class="seg" role="group" aria-label="Robot language"><button type="button" data-d="ur" aria-pressed="true">URScript</button><button type="button" data-d="krl" aria-pressed="false">KUKA KRL</button><button type="button" data-d="rapid" aria-pressed="false">ABB RAPID</button></div>
+        <button type="button" id="copy">Copy</button>
+      </div>
+      <p class="muted" id="codeNote"></p>
+      <pre id="code"></pre>
+      <p class="muted">Points are written in this robot's base frame. Each brand has its own joint zero positions, configuration flags (Status/Turn, confdata) and I/O numbers, so on a real cell the points are re-taught and the program is tested slowly in manual mode first.</p>
+    </div>
+
+    <div class="pane learn" id="pLearn" role="tabpanel">
+      <h3>What one cycle does</h3>
+      <ol>
+        <li>Move above the conveyor end and wait until the photo-eye (DI 0) sees a box.</li>
+        <li>Go straight down, switch the vacuum on (DO 0), wait 0.2 s for it to build up, lift straight up.</li>
+        <li>Swing over the pallet, go straight down into slot n, release, lift. Repeat for every slot.</li>
+      </ol>
+      <h3>MoveJ and MoveL move the tool differently</h3>
+      <p><b class="mj">MoveJ</b> (KUKA PTP, a joint move) turns every joint from its start angle to its end angle in the same time. It's the fastest way through free space, but the tool follows a curve (blue path). <b class="ml">MoveL</b> (KUKA LIN, a linear move) keeps the tool on a straight line (orange path). To do that, the controller solves the inverse kinematics many times along the path. Use it for approach and depart, where a sideways swing would hit the box or the pallet.</p>
+      <h3>Singularities stop linear moves</h3>
+      <p>At a singularity the arm loses a direction it can move in, and some joint would have to spin infinitely fast. This arm has three:</p>
+      <ul>
+        <li><b>Wrist</b>: J5 at 0°, so J4 and J6 line up. Try dragging J5 to 0 and watch the margin bar.</li>
+        <li><b>Elbow</b>: the arm fully stretched (J3 at 0°), at the edge of its reach.</li>
+        <li><b>Shoulder</b>: the wrist centre right above the base axis.</li>
+      </ul>
+      <p>The margin is √det(J·Jᵀ), where J is the 6×6 Jacobian, the matrix that turns joint speeds into tool speed. It reads about 0.05 to 0.1 in good poses and falls to 0 at a singularity. A MoveL is refused if its path drops below 0.002, or if a wrist joint would jump on the way. A MoveJ to the same point usually still works.</p>
+      <h3>How the numbers are worked out</h3>
+      <p><b>Forward kinematics</b>: each joint is one Denavit–Hartenberg transform, Rz(θ)·Tz(d)·Tx(a)·Rx(α), multiplied from base to flange, plus 160 mm for the vacuum cup. <b>Inverse kinematics</b>: damped least squares, Δq = Jᵀ(J·Jᵀ + λ²I)⁻¹·e, repeated until the tool is within 0.01 mm and 0.006° of the target. Every search starts from the taught joint angles, so the arm stays in the elbow-up, tool-down configuration.</p>
+      <div class="tbl"><table id="dh"></table></div>
+      <p class="muted">Link lengths are the published UR5e-class values (850 mm reach). No collisions, payload dynamics or safety functions are simulated. A real cobot cell also needs a risk assessment to ISO 10218 and the force and speed limits of ISO/TS 15066.</p>
+      <h3>Try this</h3>
+      <ol>
+        <li>On the Program tab, change line 10 (MoveJ Place +150) to MoveL and run it. Compare the blue and orange paths and the cycle time.</li>
+        <li>Set the pattern to 3 × 2 boxes with 2 layers and run it. Find the slot the robot can't reach, then move Place and re-teach it.</li>
+        <li>Delete the "Wait for part" line, set the speed to 100 % and watch what happens when the conveyor falls behind.</li>
+        <li>Jog the tool over the pallet in the tool frame, then in the base frame. Notice which way X+ goes in each.</li>
+        <li>Open the Code tab and match each line of the program to its KRL and RAPID version.</li>
+      </ol>
+      <h3>German terms (Fachbegriffe)</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Deutsch</th><th>English</th></tr></thead>
+        <tbody id="de"></tbody>
+      </table></div>
+    </div>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="kin.js"></script>
+<script src="cell.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const D = Math.PI / 180, L = Cell.L, KEY = 'robotcell.v1';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const fresh = () => ({ ...Cell.defaults(), opts: { cont: true, trail: true } });
+const R = { q: null, run: false, step: false, pc: 0, n: 0, loopPc: -1, motion: null, manual: null, waitT: 0, err: '', errLine: -1, vac: false, held: null, simT: 0, cycT: 0, last: null, mode: 'Ready', ov: 0.7, frame: 'base', sel: 0, dial: 'ur', waiting: false };
+let S, undo = [];
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
+const load = () => { try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.targets && j.targets.Home && j.prog && j.pat) return j; } catch (e) { } return null; };
+const pushUndo = () => { undo.push(JSON.stringify({ prog: S.prog, pat: S.pat, targets: S.targets })); if (undo.length > 50) undo.shift(); };
+
+let toastT;
+const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
+
+if (typeof THREE === 'undefined' || !THREE.OrbitControls) { $('#load').textContent = 'The 3D library could not load. Check the connection and reload.'; throw new Error('three missing'); }
+
+// ---------- scene ----------
+const view = $('#view'), canvas = $('#cv');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(38, 1, 0.05, 60);
+cam.position.set(2.55, 1.7, 2.45);
+const ctl = new THREE.OrbitControls(cam, canvas);
+ctl.target.set(0.3, -0.15, 0.0); ctl.enableDamping = true; ctl.minDistance = 0.6; ctl.maxDistance = 7; ctl.maxPolarAngle = Math.PI * 0.62;
+const cell = new THREE.Group(); cell.rotation.x = -Math.PI / 2; scene.add(cell); // robot frame: z up
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8d877b, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+sun.position.set(1.4, 3.2, 1.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 0.5, far: 8 });
+sun.shadow.bias = -0.0005; scene.add(sun);
+
+const std = (c, r = .55, m = .1) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+const M = {
+  link: std(0xeeebe5, .38, .12), joint: std(0xe8501c, .42, .12), dark: std(0x2a2f35, .55, .3), steel: std(0xa3abb3, .35, .55),
+  rubber: std(0x1d2024, .8, 0), wood: std(0xc9a46b, .85, 0), box: std(0xc48e55, .85, 0), tape: std(0xe6d7b0, .6, 0),
+  floor: std(0xd6d3cb, .95, 0), yellow: std(0xf2c200, .6, 0), table: std(0x5b646d, .5, .4),
+  ghost: new THREE.MeshBasicMaterial({ color: 0xe8501c, transparent: true, opacity: .1, depthWrite: false }),
+  ghostOn: new THREE.MeshBasicMaterial({ color: 0xe8501c, transparent: true, opacity: .32, depthWrite: false })
+};
+const add = (geo, mat, x, y, z, parent = cell, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m; };
+const bx = (sx, sy, sz, mat, x, y, z, p) => add(new THREE.BoxGeometry(sx, sy, sz), mat, x, y, z, p);
+const cylZ = (r1, r2, h, z0 = 0, seg = 36) => { const g = new THREE.CylinderGeometry(r2, r1, h, seg); g.rotateX(Math.PI / 2); g.translate(0, 0, z0 + h / 2); return g; };
+
+// floor, tape, pedestal
+const fl = add(new THREE.PlaneGeometry(10, 10), M.floor, 0.4, 0.1, L.floor, cell, false);
+[[0.55, -0.95, 2.6, .05], [0.55, 1.05, 2.6, .05], [-0.75, 0.05, .05, 2.0], [1.85, 0.05, .05, 2.0]].forEach(([x, y, sx, sy]) => bx(sx, sy, .004, M.yellow, x, y, L.floor + .002).castShadow = false);
+bx(.36, .36, .02, M.dark, 0, 0, L.floor + .01);
+add(cylZ(.11, .11, -L.floor - .02, L.floor + .02), M.steel, 0, 0, 0);
+add(cylZ(.1, .1, .02, -.02), M.dark, 0, 0, 0);
+
+// conveyor
+const C = L.conv, cl = C.x1 - C.x0, cx = (C.x0 + C.x1) / 2;
+const bc = document.createElement('canvas'); bc.width = 64; bc.height = 16;
+{ const g = bc.getContext('2d'); g.fillStyle = '#33383e'; g.fillRect(0, 0, 64, 16); g.fillStyle = '#4a5057'; g.fillRect(0, 0, 6, 16); }
+const beltTex = new THREE.CanvasTexture(bc); beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping; beltTex.repeat.set(cl / 0.08, 1);
+bx(cl, C.w, .02, new THREE.MeshStandardMaterial({ map: beltTex, roughness: .9 }), cx, C.y, C.top - .01);
+[-1, 1].forEach(s => bx(cl + .04, .03, .08, M.steel, cx, C.y + s * (C.w / 2 + .015), C.top - .025));
+[[C.x0 + .08, -1], [C.x0 + .08, 1], [C.x1 - .08, -1], [C.x1 - .08, 1]].forEach(([x, s]) => bx(.04, .04, C.top - .05 - L.floor, M.table, x, C.y + s * (C.w / 2 - .02), (C.top - .05 + L.floor) / 2));
+bx(.02, C.w + .06, .07, M.dark, C.x0 - .01, C.y, C.top + .03);
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0xd6343c });
+[-1, 1].forEach(s => bx(.04, .03, .05, M.dark, L.stopX, C.y + s * (C.w / 2 + .05), C.top + .05));
+const beam = add(new THREE.CylinderGeometry(.003, .003, C.w + .1, 8), eyeMat, L.stopX, C.y, C.top + .05, cell, false);
+
+// pallet station
+const P = L.pal;
+bx(P.s + .08, P.s + .08, .04, M.table, P.x, P.y, P.top - .12);
+[[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => bx(.04, .04, P.top - .14 - L.floor, M.table, P.x + a * (P.s / 2), P.y + b * (P.s / 2), (P.top - .14 + L.floor) / 2));
+[-1, 0, 1].forEach(k => bx(P.s, .08, .075, M.wood, P.x, P.y + k * (P.s / 2 - .04), P.top - .1 + .0375));
+[-2, -1, 0, 1, 2].forEach(k => bx(.075, P.s, .025, M.wood, P.x + k * (P.s / 2 - .0375) / 2, P.y, P.top - .0125));
+
+// stack light
+const SL = [-0.5, -0.62];
+add(cylZ(.012, .012, .95, L.floor), M.steel, SL[0], SL[1], 0);
+const lamp = [0x2fb35f, 0xf2a900, 0xd6343c].map((c, i) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: .4, emissive: c, emissiveIntensity: 0, transparent: true, opacity: .9 }); add(cylZ(.035, .035, .07, L.floor + .95 + i * .072), m, SL[0], SL[1], 0); return m; });
+
+// robot
+const FG = Array.from({ length: 8 }, () => { const g = new THREE.Group(); g.matrixAutoUpdate = false; cell.add(g); return g; });
+const hr = [.075, .072, .062, .048, .048, .044], hl = [.13, .15, .13, .105, .1, .09];
+hr.forEach((r, i) => add(cylZ(r, r, hl[i], i ? -hl[i] / 2 : 0), i ? M.joint : M.dark, 0, 0, 0, FG[i]));
+const segG = new THREE.CylinderGeometry(1, 1, 1, 28), segR = [.068, .058, .048, .042, .042, .04];
+const segA = segR.map(() => add(segG, M.link, 0, 0, 0)), segB = segR.map(() => add(segG, M.link, 0, 0, 0));
+add(cylZ(.04, .04, .012), M.dark, 0, 0, 0, FG[6]);
+add(cylZ(.028, .028, .11, .012), M.steel, 0, 0, 0, FG[6]);
+add(cylZ(.02, .042, .038, .122), M.rubber, 0, 0, 0, FG[6]);
+const Y = new THREE.Vector3(0, 1, 0), va = new THREE.Vector3(), vb = new THREE.Vector3();
+const setSeg = (m, a, b, r) => {
+  va.set(...a); vb.set(...b); const d = vb.clone().sub(va), l = d.length();
+  m.visible = l > 1e-4; if (!m.visible) return;
+  m.position.copy(va).add(vb).multiplyScalar(.5); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.scale.set(r, l, r);
+};
+let F = null;
+const setRobot = q => {
+  F = K.fk(q);
+  F.forEach((T, i) => { FG[i].matrix.set(...T); FG[i].matrixWorldNeedsUpdate = true; });
+  for (let i = 0; i < 6; i++) {
+    const T = F[i], o = K.pos(T), z = [T[2], T[6], T[10]], d = K.DH.d[i], mid = o.map((v, k) => v + d * z[k]);
+    setSeg(segA[i], o, mid, segR[i]); setSeg(segB[i], mid, K.pos(F[i + 1]), segR[i] * .92);
+  }
+};
+
+// boxes
+const B = [];
+const boxGeo = new THREE.BoxGeometry(L.box.s, L.box.s, L.box.h), tapeGeo = new THREE.BoxGeometry(L.box.s + .002, .04, .003);
+const makeBox = (x, y, z, s) => {
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  add(boxGeo, M.box, 0, 0, 0, g); add(tapeGeo, M.tape, 0, 0, L.box.h / 2, g, false);
+  cell.add(g); const b = { g, s }; B.push(b); return b;
+};
+const beltZ = C.top + L.box.h / 2;
+const fillBelt = () => [0, 1, 2].forEach(k => makeBox(L.stopX + k * .17, C.y, beltZ, 'belt'));
+const clearBoxes = keepBelt => { for (let i = B.length - 1; i >= 0; i--) { const b = B[i]; if (b.s === 'held' || (keepBelt && b.s === 'belt')) continue; b.g.parent.remove(b.g); B.splice(i, 1); } };
+const onPallet = b => b.s === 'free' && Math.abs(b.g.position.x - P.x) < P.s / 2 && Math.abs(b.g.position.y - P.y) < P.s / 2;
+const partPresent = () => B.some(b => b.s === 'belt' && Math.abs(b.g.position.x - L.stopX) < .003);
+const support = (x, y, self) => {
+  let z = L.floor, s = 'free';
+  if (Math.abs(x - P.x) < P.s / 2 + .05 && Math.abs(y - P.y) < P.s / 2 + .05) z = P.top;
+  if (x > C.x0 - .02 && x < C.x1 && Math.abs(y - C.y) < C.w / 2) { z = C.top; s = 'belt'; }
+  B.forEach(b => { if (b !== self && b.s !== 'held' && Math.abs(b.g.position.x - x) < L.box.s - .005 && Math.abs(b.g.position.y - y) < L.box.s - .005) { const t = b.g.position.z + L.box.h / 2; if (t > z) { z = t; s = 'free'; } } });
+  return { z, s };
+};
+const setVac = on => {
+  R.vac = on;
+  if (on && !R.held) {
+    const p = K.pos(F[7]);
+    const b = B.find(b => b.s !== 'held' && Math.abs(b.g.position.z + L.box.h / 2 - p[2]) < .02 && Math.hypot(b.g.position.x - p[0], b.g.position.y - p[1]) < .05);
+    if (b) { cell.updateMatrixWorld(true); FG[7].attach(b.g); b.s = 'held'; R.held = b; }
+  } else if (!on && R.held) {
+    const b = R.held; cell.updateMatrixWorld(true); cell.attach(b.g); R.held = null;
+    const yaw = new THREE.Euler().setFromQuaternion(b.g.quaternion, 'ZYX').z; b.g.rotation.set(0, 0, yaw);
+    const sp = support(b.g.position.x, b.g.position.y, b); b.g.position.z = sp.z + L.box.h / 2; b.s = sp.s;
+    if (sp.s === 'belt') b.g.position.y = C.y;
+  }
+};
+
+// pallet slot ghosts and point markers
+const marks = new THREE.Group(); cell.add(marks);
+const ghostGeo = new THREE.BoxGeometry(L.box.s - .004, L.box.s - .004, L.box.h - .004);
+let ghosts = [], tLabels = [];
+const rebuildMarks = () => {
+  marks.clear(); ghosts = [];
+  const pl = S.targets.Place;
+  if (pl) for (let n = 0; n < Cell.patCount(S.pat); n++) { const o = Cell.patOff(S.pat, n); ghosts.push(add(ghostGeo, M.ghost, pl.p[0] + o[0], pl.p[1] + o[1], pl.p[2] + o[2] - L.box.h / 2, marks, false)); }
+  const sg = new THREE.SphereGeometry(.012, 16, 12);
+  Object.values(S.targets).forEach(t => { const m = add(sg, M.joint, ...t.p, marks, false); m.material = M.joint; });
+  tLabels = Object.keys(S.targets).map(n => ({ n, p: S.targets[n].p }));
+  buildLabels();
+};
+
+// labels drawn in place
+const staticLabels = [{ n: 'Conveyor', p: [1.35, C.y, C.top + .1] }, { n: 'Photo-eye', p: [L.stopX, C.y - .3, C.top + .05] }, { n: 'Pallet', p: [P.x + .26, P.y + .2, P.top] }, { n: 'Stack light', p: [SL[0], SL[1], L.floor + 1.25] }];
+let lblEls = [];
+const buildLabels = () => {
+  const all = staticLabels.map(l => ({ ...l, t: false })).concat(tLabels.map(l => ({ n: l.n === 'Place' ? 'Place slot 1' : l.n, p: [l.p[0], l.p[1], l.p[2] + .04], t: true })));
+  $('#labels').innerHTML = all.map(l => `<div class="lbl${l.t ? ' t' : ''}">${esc(l.n)}</div>`).join('');
+  lblEls = [...$('#labels').children].map((el, i) => ({ el, p: all[i].p }));
+};
+const tmpV = new THREE.Vector3();
+const drawLabels = (w, h) => lblEls.forEach(({ el, p }) => {
+  tmpV.set(...p); cell.localToWorld(tmpV); tmpV.project(cam);
+  const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
+  el.style.display = vis ? '' : 'none';
+  if (vis) el.style.transform = `translate(${(tmpV.x + 1) / 2 * w}px,${(1 - tmpV.y) / 2 * h}px) translate(-50%,-50%)`;
+});
+
+// tool path
+const TN = 8000, tPos = new Float32Array(TN * 3), tCol = new Float32Array(TN * 3);
+const tGeo = new THREE.BufferGeometry();
+tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3)); tGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+const trail = new THREE.Line(tGeo, new THREE.LineBasicMaterial({ vertexColors: true })); trail.frustumCulled = false; cell.add(trail);
+let tN = 0; tGeo.setDrawRange(0, 0);
+const cJ = new THREE.Color(0x2a74a6), cL = new THREE.Color(0xe8501c), cG = new THREE.Color(0x8a9097);
+const trailPush = type => {
+  if (!S.opts.trail || !F) return;
+  if (tN >= TN) tN = 0;
+  const p = K.pos(F[7]), c = type === 'movel' ? cL : type === 'movej' ? cJ : cG;
+  tPos.set(p, tN * 3); tCol.set([c.r, c.g, c.b], tN * 3); tN++;
+  tGeo.attributes.position.needsUpdate = tGeo.attributes.color.needsUpdate = true; tGeo.setDrawRange(0, tN);
+};
+const clearTrail = () => { tN = 0; tGeo.setDrawRange(0, 0); };
+
+// theme
+const applyTheme = () => {
+  const r = document.documentElement.dataset.theme, dark = r === 'dark' || (!r && matchMedia('(prefers-color-scheme: dark)').matches);
+  scene.background = new THREE.Color(dark ? 0x1b1e22 : 0xe8e6e1); M.floor.color.set(dark ? 0x2b2f34 : 0xd6d3cb);
+  cJ.set(dark ? 0x6db4e0 : 0x2a74a6);
+};
+const themeObs = new MutationObserver(applyTheme); themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
+// ---------- interpreter ----------
+const fail = (msg, line = R.pc) => { R.run = false; R.motion = null; R.err = msg; R.errLine = line; $('#errT').textContent = `Line ${line + 1}: ${msg}`; $('#err').style.display = 'flex'; markProg(); syncRun(); };
+const clearErr = () => { R.err = ''; R.errLine = -1; $('#err').style.display = 'none'; markProg(); };
+const next = () => { R.pc++; R.waiting = false; markProg(); if (R.step) { R.step = false; R.run = false; syncRun(); } };
+const finish = () => {
+  R.last = R.cycT; R.cycT = 0; R.pc = 0; R.n = 0;
+  if (S.opts.cont) { clearBoxes(true); toast(`Pallet full after ${R.last.toFixed(1)} s, swapped for an empty one`); }
+  else { R.run = false; toast(`Program finished in ${R.last.toFixed(1)} s`); syncRun(); }
+  markProg();
+};
+const exec = () => {
+  const i = S.prog[R.pc];
+  if (!i) return finish();
+  if (i.op === 'movej' || i.op === 'movel') {
+    const m = Cell.plan(S, i, R.q, Cell.isPat(i.t) ? R.n : 0, R.ov);
+    if (!m.ok) return fail(m.msg);
+    R.motion = { ...m, t: 0, type: i.op };
+  } else if (i.op === 'vac') { setVac(i.on); next(); }
+  else if (i.op === 'delay') { R.waitT = i.s; if (!(i.s > 0)) next(); }
+  else if (i.op === 'waitdi') { if (partPresent()) next(); else R.waiting = true; }
+  else if (i.op === 'loop') { R.loopPc = R.pc; R.n = 0; next(); }
+  else if (i.op === 'endloop') {
+    R.n++;
+    const lp = S.prog[R.loopPc];
+    if (lp && R.n < lp.c) { R.pc = R.loopPc; next(); } else { R.n = 0; next(); }
+  }
+};
+const tick = dt => {
+  if (R.live) return liveTick(dt);
+  if (R.manual) {
+    R.manual.t += dt; R.q = Cell.sample(R.manual, R.manual.t / R.manual.dur); trailPush('jog');
+    if (R.manual.t >= R.manual.dur) R.manual = null;
+    return;
+  }
+  if (!R.run) return;
+  R.cycT += dt;
+  for (let guard = 0; guard < 20 && R.run; guard++) { // instant lines run in the same frame
+    if (R.motion) {
+      R.motion.t += dt; R.q = Cell.sample(R.motion, R.motion.t / R.motion.dur); trailPush(R.motion.type);
+      if (R.motion.t >= R.motion.dur) { R.motion = null; next(); }
+      return;
+    }
+    if (R.waitT > 0) { R.waitT -= dt; if (R.waitT <= 0) { R.waitT = 0; next(); } return; }
+    const pc = R.pc; exec();
+    if (R.motion || R.waiting || R.waitT > 0 || pc === R.pc && !R.run) return;
+  }
+};
+
+// conveyor
+let spawnT = 0, beltOff = 0;
+const sim = dt => {
+  beltOff += C.speed * dt; beltTex.offset.x = beltOff / 0.08;
+  const belt = B.filter(b => b.s === 'belt').sort((a, b) => a.g.position.x - b.g.position.x);
+  let first = L.stopX; // a box still being lifted off the belt blocks the next one
+  if (R.held && F) { const p = K.pos(F[7]); if (p[2] - L.box.h < C.top + .01 && Math.abs(p[1] - C.y) < C.w / 2) first = Math.max(first, p[0] + L.box.s + .01); }
+  belt.forEach((b, k) => { const lim = k ? belt[k - 1].g.position.x + L.box.s + .01 : first; b.g.position.x = Math.max(lim, b.g.position.x - C.speed * dt); });
+  spawnT += dt;
+  if (belt.length < 3 && spawnT > 2.2 && !belt.some(b => b.g.position.x > C.x1 - .3) && B.length < 60) { makeBox(C.x1 - .1, C.y, beltZ, 'belt'); spawnT = 0; }
+  const pp = partPresent(); eyeMat.color.set(pp ? 0x2fb35f : 0xd6343c);
+  const st = R.live ? (!LV ? -1 : LV.sm !== 1 ? 2 : LV.rs === 2 ? (LV.box && !LV.ready && !R.held && !LV.full ? 1 : 0) : -1) : R.err ? 2 : R.run && R.waiting ? 1 : R.run ? 0 : -1;
+  lamp.forEach((m, i) => m.emissiveIntensity = i === st ? 1.1 : 0.02);
+};
+
+// ---------- UI: pendant ----------
+const jn = ['Base', 'Shoulder', 'Elbow', 'Wrist 1', 'Wrist 2', 'Wrist 3'];
+$('#joints').innerHTML = jn.map((n, i) => `<div class="jr"><label for="j${i}">J${i + 1}<b>${n}</b></label><input type="range" id="j${i}" min="-360" max="360" step="0.5"><output id="jo${i}">0°</output></div>`).join('');
+const jIn = jn.map((_, i) => $('#j' + i)), jOut = jn.map((_, i) => $('#jo' + i));
+const stopForJog = () => { if (R.live) { toast('Live view: the UR controller moves the robot'); return false; } if (R.run) { toast('Pause the program to jog'); return false; } R.motion = null; R.manual = null; return true; };
+jIn.forEach((el, i) => el.addEventListener('input', () => { if (!stopForJog()) return; R.q[i] = +el.value * D; trailPush('jog'); }));
+
+const jogs = [['X−', 0, -1], ['X+', 0, 1], ['Rx−', 3, -1], ['Rx+', 3, 1], ['Y−', 1, -1], ['Y+', 1, 1], ['Ry−', 4, -1], ['Ry+', 4, 1], ['Z−', 2, -1], ['Z+', 2, 1], ['Rz−', 5, -1], ['Rz+', 5, 1]];
+$('#jog').innerHTML = jogs.map(([t], k) => `<button type="button" data-k="${k}" id="jg${k}">${t}</button>`).join('');
+const STEPS = [[1, 1], [10, 5], [50, 15]];
+const jog = (ax, sg) => {
+  if (!stopForJog()) return false;
+  const T = K.fk(R.q)[7], [mm, deg] = STEPS[+$('#stp').value];
+  let p = K.pos(T), Rm = K.rot(T);
+  if (ax < 3) {
+    let d = [0, 0, 0]; d[ax] = sg * mm / 1000;
+    if (R.frame === 'tool') d = [0, 1, 2].map(r => Rm[r * 3] * d[0] + Rm[r * 3 + 1] * d[1] + Rm[r * 3 + 2] * d[2]);
+    p = p.map((v, i) => v + d[i]);
+  } else {
+    const v = [0, 0, 0]; v[ax - 3] = sg * deg * D; const Rr = K.rv2m(v);
+    Rm = R.frame === 'tool' ? K.m3(Rm, Rr) : K.m3(Rr, Rm);
+  }
+  const r = K.ik(K.make(Rm, p), R.q, 80);
+  if (!r.ok || Math.max(...r.q.map((v, i) => Math.abs(v - R.q[i]))) > 0.5) { toast(`Can't go further: ${r.why || 'singularity'}`); return false; }
+  R.q = r.q; trailPush('jog'); return true;
+};
+let rep, repD;
+const endRep = () => { clearTimeout(repD); clearInterval(rep); };
+$('#jog').addEventListener('pointerdown', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  e.preventDefault(); const [, ax, sg] = jogs[+b.dataset.k];
+  if (!jog(ax, sg)) return;
+  repD = setTimeout(() => { rep = setInterval(() => { if (!jog(ax, sg)) endRep(); }, 70); }, 350);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('#jog').addEventListener(ev, endRep));
+$('#jog').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.k) { e.preventDefault(); const [, ax, sg] = jogs[+e.target.dataset.k]; jog(ax, sg); } });
+const setFrame = f => { R.frame = f; $('#fBase').setAttribute('aria-pressed', f === 'base'); $('#fTool').setAttribute('aria-pressed', f === 'tool'); };
+$('#fBase').onclick = () => setFrame('base'); $('#fTool').onclick = () => setFrame('tool');
+$('#vacB').onclick = () => { setVac(!R.vac); if (R.vac && !R.held) toast('Vacuum on, but no box under the cup'); };
+
+// teach
+const fillTsel = () => { $('#tsel').innerHTML = Object.keys(S.targets).map(n => `<option value="${esc(n)}">${esc(n === 'Place' ? 'Place (slot 1)' : n)}</option>`).join(''); };
+const teach = name => {
+  const T = K.fk(R.q)[7];
+  S.targets[name] = { p: K.pos(T), rv: K.m2rv(K.rot(T)), q: R.q.slice() };
+  save(); rebuildMarks(); fillTsel(); $('#tsel').value = name; renderProg(); renderCode();
+  const p = S.targets[name].p.map(v => Math.round(v * 1000));
+  toast(`${name} taught at X ${p[0]}, Y ${p[1]}, Z ${p[2]} mm`);
+};
+$('#teach').onclick = () => { if (!stopForJog()) return; pushUndo(); teach($('#tsel').value); };
+$('#goto').onclick = () => {
+  if (!stopForJog()) return;
+  const m = Cell.plan(S, { op: 'movej', t: $('#tsel').value, dz: 0, v: 60 }, R.q, 0, R.ov);
+  if (!m.ok) return toast(m.msg); R.manual = { ...m, t: 0 };
+};
+$('#tadd').onclick = () => {
+  const n = $('#tnew').value.trim();
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,11}$/.test(n)) return toast('Use letters, digits and _, starting with a letter');
+  if (S.targets[n]) return toast(`${n} exists already: pick it above and press Teach here`);
+  if (!stopForJog()) return; pushUndo(); teach(n); $('#tnew').value = '';
+};
+
+// run bar
+const syncRun = () => {
+  $('#run').textContent = R.run ? 'Pause' : (R.pc || R.motion ? 'Resume' : 'Run');
+  $('#jogNote').style.display = R.run ? '' : 'none';
+};
+$('#run').onclick = () => {
+  if (R.live) return toast('Live view: start and stop the robot from the cell controller window');
+  if (R.run) { R.run = false; syncRun(); return; }
+  const c = Cell.check(S); if (c) return fail(c, 0);
+  clearErr(); R.manual = null;
+  if (R.pc === 0 && !R.motion) R.cycT = 0;
+  R.run = true; syncRun();
+};
+$('#stepB').onclick = () => { if (R.live || R.run) return; const c = Cell.check(S); if (c) return fail(c, 0); clearErr(); R.manual = null; R.step = true; R.run = true; syncRun(); };
+$('#rew').onclick = () => { R.run = false; R.motion = null; R.waitT = 0; R.pc = 0; R.n = 0; R.cycT = 0; R.waiting = false; clearErr(); syncRun(); markProg(); };
+$('#resetCell').onclick = () => { if (R.held) setVac(false); clearBoxes(false); B.splice(0).forEach(b => b.g.parent.remove(b.g)); fillBelt(); R.n = 0; clearTrail(); toast('Pallet emptied, conveyor refilled'); };
+$('#errX').onclick = clearErr;
+$('#ovr').addEventListener('input', e => { R.ov = e.target.value / 100; $('#ovrV').textContent = e.target.value + ' %'; });
+
+// tabs
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.p));
+  if (b.dataset.p === 'pCode') renderCode();
+});
+
+// program list + editor
+const OPS = [['movej', 'MoveJ'], ['movel', 'MoveL'], ['vac', 'Vacuum'], ['delay', 'Wait (time)'], ['waitdi', 'Wait for part'], ['loop', 'Loop'], ['endloop', 'End loop']];
+const renderProg = () => {
+  let depth = 0;
+  $('#prog').innerHTML = S.prog.map((i, k) => {
+    if (i.op === 'endloop') depth = Math.max(0, depth - 1);
+    const [o, a, s] = Cell.label(S, i), cls = (depth ? 'in ' : '') + (i.op === 'movej' ? 'mj' : i.op === 'movel' ? 'ml' : '');
+    if (i.op === 'loop') depth++;
+    return `<li data-k="${k}" class="${cls}" tabindex="0"><span class="n">${k + 1}</span><span class="o">${esc(o)}</span><span>${esc(a)}</span><span class="s">${esc(s)}</span></li>`;
+  }).join('');
+  markProg(); renderEd();
+};
+const markProg = () => {
+  $$('#prog li').forEach(li => { const k = +li.dataset.k; li.classList.toggle('pc', k === R.pc && (R.run || R.pc > 0)); li.classList.toggle('sel', k === R.sel); li.classList.toggle('bad', k === R.errLine); });
+};
+$('#prog').addEventListener('click', e => { const li = e.target.closest('li'); if (!li) return; R.sel = +li.dataset.k; markProg(); renderEd(); });
+$('#prog').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.k) { R.sel = +e.target.dataset.k; markProg(); renderEd(); } });
+const renderEd = () => {
+  const i = S.prog[R.sel];
+  if (!i) { $('#ed').innerHTML = '<span class="muted">Select a line to edit it.</span>'; return; }
+  const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  let h = `<label>Line ${R.sel + 1}${sel('eOp', OPS, i.op)}</label>`;
+  if (i.op === 'movej' || i.op === 'movel') {
+    h += `<label>Point${sel('eT', Object.keys(S.targets).map(n => [n, Cell.isPat(n) ? n + '[n]' : n]), i.t)}</label>`;
+    h += `<label>Above point, mm<input type="number" id="eDz" min="0" max="400" step="10" value="${i.dz || 0}"></label>`;
+    h += `<label>${i.op === 'movej' ? 'Speed, % of 180°/s' : 'Speed, mm/s'}<input type="number" id="eV" min="${i.op === 'movej' ? 5 : 20}" max="${i.op === 'movej' ? 100 : 1000}" step="${i.op === 'movej' ? 5 : 10}" value="${i.v}"></label>`;
+  } else if (i.op === 'vac') h += `<label>Valve${sel('eOn', [['1', 'On (pick)'], ['0', 'Off (release)']], i.on ? '1' : '0')}</label>`;
+  else if (i.op === 'delay') h += `<label>Seconds<input type="number" id="eS" min="0" max="10" step="0.1" value="${i.s}"></label>`;
+  else if (i.op === 'loop') h += `<label>Times<input type="number" id="eC" min="1" max="64" step="1" value="${i.c}"></label>`;
+  $('#ed').innerHTML = h;
+};
+const DEF = { movej: { t: 'Home', dz: 0, v: 100 }, movel: { t: 'Home', dz: 0, v: 300 }, vac: { on: true }, delay: { s: 0.5 }, waitdi: {}, loop: { c: 4 }, endloop: {} };
+const changed = () => { save(); renderProg(); renderCode(); };
+$('#ed').addEventListener('change', e => {
+  const i = S.prog[R.sel]; if (!i) return; pushUndo();
+  const v = e.target.value, id = e.target.id, num = (x, lo, hi) => Math.min(hi, Math.max(lo, +x || 0));
+  if (id === 'eOp') { const keep = (v === 'movej' || v === 'movel') && i.t ? { t: i.t, dz: i.dz || 0 } : {}; S.prog[R.sel] = { op: v, ...clone(DEF[v]), ...keep }; if (v === 'movel' && i.op === 'movej') S.prog[R.sel].v = 300; }
+  else if (id === 'eT') i.t = v;
+  else if (id === 'eDz') i.dz = num(v, 0, 400);
+  else if (id === 'eV') i.v = i.op === 'movej' ? num(v, 5, 100) : num(v, 20, 1000);
+  else if (id === 'eOn') i.on = v === '1';
+  else if (id === 'eS') i.s = num(v, 0, 10);
+  else if (id === 'eC') i.c = Math.round(num(v, 1, 64));
+  changed();
+});
+const editGuard = () => { if (R.run) { toast('Pause the program to edit it'); return false; } return true; };
+$('#pAdd').onclick = () => { if (!editGuard()) return; pushUndo(); S.prog.splice(R.sel + 1, 0, { op: 'movej', ...clone(DEF.movej) }); R.sel++; changed(); };
+$('#pDel').onclick = () => { if (!editGuard() || !S.prog.length) return; pushUndo(); S.prog.splice(R.sel, 1); R.sel = Math.min(R.sel, S.prog.length - 1); if (R.pc >= S.prog.length) R.pc = 0; changed(); };
+const mv = d => { if (!editGuard()) return; const j = R.sel + d; if (j < 0 || j >= S.prog.length) return; pushUndo(); [S.prog[R.sel], S.prog[j]] = [S.prog[j], S.prog[R.sel]]; R.sel = j; changed(); };
+$('#pUp').onclick = () => mv(-1); $('#pDn').onclick = () => mv(1);
+$('#pUndo').onclick = () => { if (!editGuard()) return; const u = undo.pop(); if (!u) return toast('Nothing to undo'); Object.assign(S, JSON.parse(u)); R.sel = Math.min(R.sel, S.prog.length - 1); fillPat(); fillTsel(); rebuildMarks(); changed(); };
+$('#pDemo').onclick = () => { if (!editGuard()) return; pushUndo(); const d = Cell.defaults(); S.prog = d.prog; S.pat = d.pat; S.targets = d.targets; R.pc = 0; R.sel = 0; fillPat(); fillTsel(); rebuildMarks(); changed(); toast('Demo program and points restored (Undo brings yours back)'); };
+
+// pattern
+const PF = [['pnx', 'nx', 1, 4], ['pny', 'ny', 1, 4], ['pnz', 'nz', 1, 4], ['pdx', 'dx', 100, 400], ['pdy', 'dy', 100, 400], ['pdz', 'dz', 100, 300]];
+const fillPat = () => PF.forEach(([id, k]) => $('#' + id).value = S.pat[k]);
+PF.forEach(([id, k, lo, hi]) => $('#' + id).addEventListener('change', e => {
+  if (!editGuard()) { fillPat(); return; }
+  pushUndo(); S.pat[k] = Math.round(Math.min(hi, Math.max(lo, +e.target.value || lo))); e.target.value = S.pat[k];
+  const lp = S.prog.find(i => i.op === 'loop'), c = Cell.patCount(S.pat);
+  if (lp && lp.c !== c) { lp.c = c; toast(`Loop count set to ${c} to match the pattern`); }
+  rebuildMarks(); changed();
+}));
+$('#oCont').addEventListener('change', e => { S.opts.cont = e.target.checked; save(); });
+$('#oTrail').addEventListener('change', e => { S.opts.trail = e.target.checked; trail.visible = e.target.checked; save(); });
+$('#clrTrail').onclick = clearTrail;
+
+// code
+const NOTES = { ur: 'URScript for Universal Robots, metres and radians. movej with a pose lets the controller do the inverse kinematics.', krl: 'KUKA KRL: points go in the .dat file, motion in the .src. PTP = MoveJ, LIN = MoveL, millimetres and degrees.', rapid: 'ABB RAPID: robtargets hold position plus quaternion. Offs() shifts a point, "fine" stops exactly, z10/z50 blend corners.' };
+const renderCode = () => { $('#code').textContent = Cell[R.dial](S); $('#codeNote').textContent = NOTES[R.dial]; };
+$$('#pCode .seg button').forEach(b => b.onclick = () => { R.dial = b.dataset.d; $$('#pCode .seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderCode(); });
+$('#copy').onclick = () => { navigator.clipboard?.writeText($('#code').textContent).then(() => toast('Copied'), () => toast('Copy was blocked: select the text instead')) ?? toast('Copy is not available here'); };
+
+// learn tables
+$('#dh').innerHTML = '<thead><tr><th>Joint</th><th>d mm</th><th>a mm</th><th>α °</th><th>Turns</th></tr></thead><tbody>' + jn.map((n, i) => `<tr><td>J${i + 1} ${n}</td><td>${(K.DH.d[i] * 1000).toFixed(1)}</td><td>${(K.DH.a[i] * 1000).toFixed(1)}</td><td>${Math.round(K.DH.al[i] / D)}</td><td>±360°</td></tr>`).join('') + '</tbody>';
+$('#de').innerHTML = [['Achse (A1–A6)', 'Joint / axis (J1–J6)'], ['Werkzeugarbeitspunkt (TCP)', 'Tool centre point'], ['Punkt teachen', 'Teach a point'], ['PTP-Bewegung (Achsbewegung)', 'Joint move, MoveJ'], ['Linearbewegung (LIN)', 'Linear move, MoveL'], ['Überschleifen', 'Blending a corner (zone)'], ['Singularität', 'Singularity'], ['Vakuumsauger / Greifer', 'Vacuum cup / gripper'], ['Palettieren, Lagenbild', 'Palletizing, layer pattern'], ['Lichtschranke', 'Photo-eye'], ['Ein- / Ausgang', 'Input / output (DI / DO)'], ['Handbetrieb T1 / Automatik', 'Manual reduced speed / automatic'], ['Override', 'Speed override'], ['Programmzeiger', 'Program pointer'], ['Taktzeit', 'Cycle time']].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+
+// readouts (10 Hz)
+const fx = (v, d) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d);
+let uiT = 0;
+const ui = () => {
+  const T = F[7], p = K.pos(T), Rm = K.rot(T), rv = K.m2rv(Rm), abc = K.m2abc(Rm);
+  [['rX', p[0] * 1000, 1], ['rY', p[1] * 1000, 1], ['rZ', p[2] * 1000, 1], ['rRx', rv[0], 3], ['rRy', rv[1], 3], ['rRz', rv[2], 3], ['rA', abc[0] / D, 1], ['rB', abc[1] / D, 1], ['rC', abc[2] / D, 1]].forEach(([id, v, d]) => $('#' + id).textContent = fx(v, d));
+  const m = K.manip(R.q); $('#manV').textContent = m.toFixed(3); $('#manI').style.width = Math.min(100, m / 0.12 * 100) + '%'; $('#man').classList.toggle('low', m < 0.01);
+  jIn.forEach((el, i) => { if (document.activeElement !== el) el.value = (R.q[i] / D).toFixed(1); jOut[i].textContent = (R.q[i] / D).toFixed(1) + '°'; });
+  $('#io0').classList.toggle('on', partPresent()); $('#io1').classList.toggle('on', !!R.held); $('#io2').classList.toggle('on', R.vac);
+  $('#vacB').textContent = R.vac ? 'Vacuum off' : 'Vacuum on';
+  if (R.live && LV) {
+    const ls = LV.sm !== 1 ? ['Safety stop', 'err'] : LV.rs === 2 ? ['Running on UR', 'run'] : LV.rs === 4 ? ['Paused on UR', 'wait'] : ['Stopped on UR', R.liveEnd ? 'err' : ''];
+    $('#cState').className = 'chip ' + ls[1]; $('#cState').querySelector('b').textContent = ls[0];
+    $('#cLine').textContent = 'URSim'; $('#cN').textContent = LV.box ? `${LV.box} / 8` : '–';
+    $('#cT').textContent = LV.cyc ? LV.cyc.toFixed(2) + ' s' : '–'; $('#cLast').textContent = `${LV.placed} on pallet ${LV.pallet}`;
+    ghosts.forEach((g, k) => g.material = LV.box && k === LV.box - 1 ? M.ghostOn : M.ghost);
+    return;
+  }
+  const st = R.err ? ['Error', 'err'] : R.run ? (R.waiting ? ['Waiting for part', 'wait'] : R.step ? ['Stepping', 'run'] : ['Running', 'run']) : (R.pc || R.motion) ? ['Paused', 'wait'] : ['Ready', ''];
+  $('#cState').className = 'chip ' + st[1]; $('#cState').querySelector('b').textContent = st[0];
+  $('#cLine').textContent = `${Math.min(R.pc + 1, S.prog.length)} / ${S.prog.length}`;
+  const inLoop = R.loopPc >= 0 && S.prog[R.loopPc] && R.pc > R.loopPc;
+  $('#cN').textContent = inLoop ? `${R.n + 1} / ${S.prog[R.loopPc].c}` : '–';
+  $('#cT').textContent = R.cycT.toFixed(1) + ' s'; $('#cLast').textContent = R.last == null ? '–' : R.last.toFixed(1) + ' s';
+  ghosts.forEach((g, k) => g.material = inLoop && k === R.n ? M.ghostOn : M.ghost);
+};
+
+// ---------- live view of the real controller (only when served by cell-controller.mjs) ----------
+const liveHost = location.protocol === 'http:' && /^(localhost|127.0.0.1)$/.test(location.hostname);
+let LV = null;
+const liveTick = dt => {
+  if (!R.liveQ) return;
+  const k = Math.min(1, dt * 18); // smooth the 25 Hz stream for drawing
+  R.q = R.q.map((v, i) => v + (R.liveQ[i] - v) * k);
+  trailPush('jog');
+};
+const startLive = () => {
+  const es = new EventSource('/live');
+  es.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+    if (d.ended) { R.liveEnd = d.ended; if (LV) LV.rs = 1; toast('Cell controller: ' + d.ended); return; }
+    if (!Array.isArray(d.q) || d.q.length !== 6) return;
+    if (!R.live) {
+      R.live = true; R.run = false; R.motion = null; R.manual = null; R.q = d.q.slice(); clearErr();
+      if (R.held) setVac(false); clearBoxes(false); clearTrail();
+      $('#key').style.display = 'none'; $('#hint').textContent = 'Live: this view mirrors the UR controller (URSim) through the cell controller';
+      [['cLine', 'Source '], ['cT', 'Box cycle '], ['cLast', 'Placed ']].forEach(([id, t]) => $('#' + id).parentNode.firstChild.nodeValue = t);
+      $('#run').disabled = $('#stepB').disabled = $('#rew').disabled = true;
+      toast('Connected to the real controller');
+    }
+    if (LV && LV.full && !d.full) clearBoxes(true);
+    R.liveEnd = ''; LV = d; R.liveQ = d.q;
+    // the robot dwells only ~0.15 s at a pick or place: switch the vacuum at the exact pose of this sample
+    if (d.vac !== R.vac) {
+      R.q = d.q.slice(); setRobot(R.q); setVac(d.vac);
+      // the controller is the truth: if it picked but this view's belt is behind (slow or hidden tab),
+      // take the front box off the belt and put it under the cup
+      if (d.vac && !R.held) {
+        const p = K.pos(F[7]), front = B.filter(b => b.s === 'belt').sort((x, y) => x.g.position.x - y.g.position.x)[0];
+        if (front) { cell.remove(front.g); B.splice(B.indexOf(front), 1); }
+        makeBox(p[0], p[1], p[2] - L.box.h / 2, 'free'); setVac(true);
+      }
+    }
+  };
+  es.onerror = () => { if (R.live) toast('Live link lost, retrying…'); };
+};
+
+// ---------- boot ----------
+const resize = () => { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+const ro = new ResizeObserver(resize); ro.observe(view);
+let lastT = performance.now();
+const frame = now => {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  tick(dt); sim(dt); setRobot(R.q); ctl.update();
+  drawLabels(view.clientWidth, view.clientHeight);
+  renderer.render(scene, cam);
+  if (now - uiT > 100) { uiT = now; ui(); }
+  requestAnimationFrame(frame);
+};
+const start = hot => {
+  S = (hot && hot.S && hot.S.targets) ? hot.S : (load() || fresh());
+  S.opts = { cont: true, trail: true, ...(S.opts || {}) };
+  R.q = (hot && Array.isArray(hot.q) && hot.q.length === 6) ? hot.q : S.targets.Home.q.slice();
+  $('#oCont').checked = S.opts.cont; $('#oTrail').checked = S.opts.trail; trail.visible = S.opts.trail;
+  fillPat(); fillTsel(); rebuildMarks(); renderProg(); renderCode(); applyTheme(); fillBelt(); setRobot(R.q);
+  $('#load').remove(); resize(); syncRun(); requestAnimationFrame(frame);
+  if (liveHost) startLive();
+  else if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !(hot && hot.S)) setTimeout(() => { if (!R.run && !R.err && R.pc === 0) $('#run').click(); }, 900);
+};
+start({});
+}
+</script>
+</body>
+</html>
